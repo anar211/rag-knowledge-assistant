@@ -1,0 +1,24 @@
+services:
+  api:
+    build: .
+    ports: ["8000:8000"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://rag:rag@db:5432/rag
+      REDIS_URL: redis://cache:6379/0
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      CLAUDE_MODEL: ${CLAUDE_MODEL:-claude-opus-5-6}
+    depends_on:
+      db: { condition: service_healthy }
+      cache: { condition: service_started }
+  db:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: rag, POSTGRES_PASSWORD: rag, POSTGRES_DB: rag }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rag"]
+      interval: 3s
+      retries: 10
+  cache:
+    image: redis:7-alpine
+volumes:
+  pgdata:

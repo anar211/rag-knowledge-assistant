@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAG Knowledge Assistant</title>
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --text:#e8eaf0; --muted:#9aa3b2; --accent:#d97757; --line:#2a2f3a; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.55 system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 820px; margin: 40px auto; padding: 0 20px; }
+  h1 { font-size: 22px; margin: 0 0 4px; } p.sub { color: var(--muted); margin: 0 0 24px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+  form { display: flex; gap: 8px; }
+  input[type=text] { flex: 1; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: #0b0d11; color: var(--text); font-size: 15px; }
+  button { padding: 12px 18px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: wait; }
+  .answer { white-space: pre-wrap; }
+  .cite { border-left: 3px solid var(--accent); padding: 6px 10px; margin: 8px 0; color: var(--muted); font-size: 14px; }
+  .cite b { color: var(--text); }
+  .meta { color: var(--muted); font-size: 13px; margin-top: 10px; }
+  .upload { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>RAG Knowledge Assistant</h1>
+  <p class="sub">Answers come only from your documents, with the exact sentences they rely on.</p>
+  <div class="card">
+    <form id="ask"><input id="q" type="text" placeholder="e.g. How much is the internet allowance?" autofocus><button id="btn">Ask</button></form>
+  </div>
+  <div id="out"></div>
+  <div class="card upload">
+    <span>Add a document (.md, .txt, .pdf):</span>
+    <input id="file" type="file" accept=".md,.txt,.pdf"><span id="up"></span>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+$("ask").onsubmit = async (e) => {
+  e.preventDefault();
+  const question = $("q").value.trim(); if (!question) return;
+  $("btn").disabled = true; $("out").innerHTML = '<div class="card">Thinking…</div>';
+  try {
+    const r = await fetch("/ask", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({question})});
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail ? JSON.stringify(d.detail) : r.statusText);
+    const cites = d.citations.map((c, i) => `<div class="cite"><b>[${i + 1}] ${esc(c.document)}${c.section ? " · " + esc(c.section) : ""}</b><br>“${esc(c.cited_text)}”</div>`).join("");
+    $("out").innerHTML = `<div class="card"><div class="answer">${esc(d.answer)}</div>${cites}<div class="meta">${d.cached ? "cached · " : ""}${d.latency_ms} ms · ${d.retrieved.length} passages retrieved</div></div>`;
+  } catch (err) { $("out").innerHTML = `<div class="card">Error: ${esc(String(err))}</div>`; }
+  $("btn").disabled = false;
+};
+$("file").onchange = async () => {
+  const f = $("file").files[0]; if (!f) return;
+  const body = new FormData(); body.append("file", f); $("up").textContent = "Uploading…";
+  const r = await fetch("/documents", {method: "POST", body}); const d = await r.json();
+  $("up").textContent = r.ok ? `${d.created ? "Indexed" : "Already indexed"}: ${d.title} (${d.chunks} chunks)` : `Error: ${d.detail}`;
+};
+</script>
+</body>
+</html>
